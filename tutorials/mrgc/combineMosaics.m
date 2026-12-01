@@ -154,8 +154,8 @@ mRGCMosaicResponseDefaultGainTemporal2Degs = mRGCMosaicTemporal2Degs.compute( ..
 
 toc  % Elapsed time is 30.201740 seconds.
 
-%% Determine wedge width
-eccentricityMax = 15;
+%% 0.5 Determine wedge size
+eccentricityMax = 15;  % Results in a 30 degree FOV.
 
 % Calculate number of wedges
 outerPatchHalfHeightDeg = 2.5;  % Half the height of Temporal14Degs patch/mosaic
@@ -171,7 +171,7 @@ halfWedgeWidthDeg = wedgeWidthDeg / 2;  % About 9.4737 degrees
 temporalMeridianInDeg = 180;
 
 
-%% 2.4 Create wedge based on polar coordinates
+%% 2.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
 
 % Get the mRGC RF positions in degrees along a meridian
 xyDegs = mRGCMosaicTemporal2Degs.rgcRFpositionsDegs;
@@ -197,6 +197,23 @@ xyDegsSelected = xyDegs(inWedge, :);
 %       function.
 % 2. Determine if need to apply to all variables in mRGCMosaic structs or
 % that we just want to keep the positions and responses
+
+%% 2.5 Rotate image
+% TODO:
+% 1. Check if there are any existing functions or parameters that allow us
+% to do this in the ISETBio and ISETCam packages.
+%       - Look at parameters for sceneFromFile or sceneSet.
+% 2. If not possible, do we need to apply a rotation to the image, save
+% this image, and load it again to create a new ISETCam scene? 
+%       - This would make it a bit harder. If so, look if it is possible to
+%       add something that allows us to rotate the image and keep the
+%       original image dimensions. This should ensure the dimensions and
+%       thus also pixel locations etc used in oiCompute, taking into
+%       account imageFOVDegs.
+%
+% 3. Vice versa, we can apply a counter rotation to the eccentricityDegs
+% locations of the mRGC receptive field centers. By doing so, the mRGC
+% receptive field center locations can be mapped back to the original image
 
 %% 3. Compute temporal 4 degrees mosaic responses
 tic
