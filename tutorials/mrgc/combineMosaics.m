@@ -154,6 +154,50 @@ mRGCMosaicResponseDefaultGainTemporal2Degs = mRGCMosaicTemporal2Degs.compute( ..
 
 toc  % Elapsed time is 30.201740 seconds.
 
+%% Determine wedge width
+eccentricityMax = 15;
+
+% Calculate number of wedges
+outerPatchHalfHeightDeg = 2.5;  % Half the height of Temporal14Degs patch/mosaic
+
+maxWedgeWidthDeg = 2 * asind(outerPatchHalfHeightDeg / eccentricityMax);
+unroundedWedgeCount = 360 / maxWedgeWidthDeg;  % About 18.7616 wedges before rounding up
+numberOfWedges = ceil(unroundedWedgeCount);    % 19
+
+wedgeWidthDeg = 360 / numberOfWedges;         % About 18.9474 degrees
+halfWedgeWidthDeg = wedgeWidthDeg / 2;  % About 9.4737 degrees
+
+% Temporal meridian is along the negative x-axis
+temporalMeridianInDeg = 180;
+
+
+%% 2.4 Create wedge based on polar coordinates
+
+% Get the mRGC RF positions in degrees along a meridian
+xyDegs = mRGCMosaicTemporal2Degs.rgcRFpositionsDegs;
+
+% Convert RF center positions to polar angle and radial eccentricity.
+[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+thetaDegs = rad2deg(thetaRads);
+
+% Compute how for from the temporal meridian the mRGC RF positions are
+angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+
+% Check what mRGC RF positions are in our defined wedge
+inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+          (eccentricityDegs <= eccentricityMax);
+
+% Only keep mRGC RF positions that are in our defined wedge
+xyDegsSelected = xyDegs(inWedge, :);
+
+% TODO:
+% 1. Do this for all mosaics
+%       - Only need to check if eccentricityDegs <= eccentricityMax for
+%       last patch, but can keep it to later create an always working
+%       function.
+% 2. Determine if need to apply to all variables in mRGCMosaic structs or
+% that we just want to keep the positions and responses
+
 %% 3. Compute temporal 4 degrees mosaic responses
 tic
 
