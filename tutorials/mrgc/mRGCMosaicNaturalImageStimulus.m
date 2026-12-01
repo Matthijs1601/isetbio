@@ -170,11 +170,8 @@ end
     % Compute the retinal image
     theStimulusRetinalImage = oiCompute(theOI,theStimulusScene);
 
-    % Compute the cone mosaic response
-    theConeMosaicResponse = theMRGCMosaic.inputConeMosaic.compute(...
-        theStimulusRetinalImage, ...
-        'opticalImagePositionDegs', theMRGCMosaic.eccentricityDegs);
-
+    
+    % Visualizing cone and mRGC mosaic over the stimulus retinal image
     hFig = coVisualizeRetinalStimulusConeAndMRGCmosaic(...
         6, theMRGCMosaic, theStimulusRetinalImage);
     
@@ -190,6 +187,11 @@ end
         NicePlot.exportFigToPDF(fullfile(figureDir,'theRetinalImageWithMRGCandConeMosaic.pdf'), hFig, 300)
     end
 
+   
+    % Compute the cone mosaic response
+    theConeMosaicResponse = theMRGCMosaic.inputConeMosaic.compute(...
+        theStimulusRetinalImage, ...
+        'opticalImagePositionDegs', theMRGCMosaic.eccentricityDegs);
 
     % Compute the mRGC mosaic response using the default RGCRGgains
     theConeMosaicResponseTemporalSupportSeconds = [0];
