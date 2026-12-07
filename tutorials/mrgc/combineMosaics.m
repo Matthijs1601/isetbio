@@ -51,6 +51,7 @@ rgcMosaicName = rgcMosaicNames{rgcMosaicIdx};
 % Load the mRGCMosaic and the optics that were used to optimize it
 % See t_mRGCMosaicBasic for why 'wavefrontSpatialSamples' is set below
 % the default of 501.
+% [mosaic, optics]
 [mRGCMosaicFovea, OIFovea] = mRGCMosaic.loadPrebakedMosaic(...
     coneMosaicSpecies, opticsSubjectName, rgcMosaicName, targetVisualSTFdescriptor, ...
     'computeTheMosaicOptics', true, ...
@@ -161,44 +162,16 @@ eccentricityMax = 15;  % Results in a 30 degree FOV.
 outerPatchHalfHeightDeg = 2.5;  % Half the height of Temporal14Degs patch/mosaic
 
 maxWedgeWidthDeg = 2 * asind(outerPatchHalfHeightDeg / eccentricityMax);
-unroundedWedgeCount = 360 / maxWedgeWidthDeg;  % About 18.7616 wedges before rounding up
-numberOfWedges = ceil(unroundedWedgeCount);    % 19
+unroundedWedgeCount = 360 / maxWedgeWidthDeg;   % About 18.7616 wedges before rounding up
+numberOfWedges = ceil(unroundedWedgeCount);     % 19
 
-wedgeWidthDeg = 360 / numberOfWedges;         % About 18.9474 degrees
+wedgeWidthDeg = 360 / numberOfWedges;   % About 18.9474 degrees
 halfWedgeWidthDeg = wedgeWidthDeg / 2;  % About 9.4737 degrees
 
 % Temporal meridian is along the negative x-axis
 temporalMeridianInDeg = 180;
 
-
-%% 2.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
-
-% Get the mRGC RF positions in degrees along a meridian
-xyDegs = mRGCMosaicTemporal2Degs.rgcRFpositionsDegs;
-
-% Convert RF center positions to polar angle and radial eccentricity.
-[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
-thetaDegs = rad2deg(thetaRads);
-
-% Compute how for from the temporal meridian the mRGC RF positions are
-angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
-
-% Check what mRGC RF positions are in our defined wedge
-inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-          (eccentricityDegs <= eccentricityMax);
-
-% Only keep mRGC RF positions that are in our defined wedge
-xyDegsSelected = xyDegs(inWedge, :);
-
-% TODO:
-% 1. Do this for all mosaics
-%       - Only need to check if eccentricityDegs <= eccentricityMax for
-%       last patch, but can keep it to later create an always working
-%       function.
-% 2. Determine if need to apply to all variables in mRGCMosaic structs or
-% that we just want to keep the positions and responses
-
-%% 2.5 Rotate image
+%% 2.6 Rotate image
 % TODO:
 % 1. Check if there are any existing functions or parameters that allow us
 % to do this in the ISETBio and ISETCam packages.
@@ -399,3 +372,132 @@ mRGCMosaicResponseDefaultGainTemporal14Degs = mRGCMosaicTemporal14Degs.compute( 
     defaultConeMosaicResponseTemporalSupportSeconds);
 
 toc  % Elapsed time is 69.794026 seconds.
+
+
+
+
+
+%% ===== Visualizations =====
+% TODO:
+% 1. Do this for all mosaics
+%       - Only need to check if eccentricityDegs <= eccentricityMax for
+%       last patch, but can keep it to later create an always working
+%       function.
+% 2. Determine if need to apply to all variables in mRGCMosaic structs or
+% that we just want to keep the positions and responses
+
+%% 1.4 Visualize foveal cut
+% Get the mRGC RF positions in degrees along a meridian
+xyDegs = mRGCMosaicFovea.rgcRFpositionsDegs;
+
+% Convert RF center positions to polar angle and radial eccentricity.
+[~, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+
+% Check what mRGC RF positions are in our defined wedge
+inWedge = eccentricityDegs <= 1;
+
+% Only keep mRGC RF positions that are in our defined wedge
+xyDegsSelected = xyDegs(inWedge, :);
+
+%% 2.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
+% Get the mRGC RF positions in degrees along a meridian
+xyDegs = mRGCMosaicTemporal2Degs.rgcRFpositionsDegs;
+
+% Convert RF center positions to polar angle and radial eccentricity.
+[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+thetaDegs = rad2deg(thetaRads);
+
+% Compute how for from the temporal meridian the mRGC RF positions are
+angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+
+% Only keep cells that are not in the next patch
+nonDuplicate = xyDegs(:,1) >= -2.5;
+
+% Check what mRGC RF positions are in our defined wedge
+inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+          (eccentricityDegs <= eccentricityMax);
+
+% Only keep mRGC RF positions that are in our defined wedge
+xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
+
+%% 3.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
+% Get the mRGC RF positions in degrees along a meridian
+xyDegs = mRGCMosaicTemporal4Degs.rgcRFpositionsDegs;
+
+% Convert RF center positions to polar angle and radial eccentricity.
+[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+thetaDegs = rad2deg(thetaRads);
+
+% Compute how for from the temporal meridian the mRGC RF positions are
+angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+
+% Only keep cells that are not in the next patch
+nonDuplicate = xyDegs(:,1) >= -5.0;
+
+% Check what mRGC RF positions are in our defined wedge
+inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+          (eccentricityDegs <= eccentricityMax);
+
+% Only keep mRGC RF positions that are in our defined wedge
+xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
+
+%% 4.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
+% Get the mRGC RF positions in degrees along a meridian
+xyDegs = mRGCMosaicTemporal7Degs.rgcRFpositionsDegs;
+
+% Convert RF center positions to polar angle and radial eccentricity.
+[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+thetaDegs = rad2deg(thetaRads);
+
+% Compute how for from the temporal meridian the mRGC RF positions are
+angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+
+% Only keep cells that are not in the next patch
+nonDuplicate = xyDegs(:,1) >= -8;
+
+% Check what mRGC RF positions are in our defined wedge
+inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+          (eccentricityDegs <= eccentricityMax);
+
+% Only keep mRGC RF positions that are in our defined wedge
+xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
+
+%% 5.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
+% Get the mRGC RF positions in degrees along a meridian
+xyDegs = mRGCMosaicTemporal10Degs.rgcRFpositionsDegs;
+
+% Convert RF center positions to polar angle and radial eccentricity.
+[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+thetaDegs = rad2deg(thetaRads);
+
+% Compute how for from the temporal meridian the mRGC RF positions are
+angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+
+% Only keep cells that are not in the next patch
+nonDuplicate = xyDegs(:,1) >= -11.5;
+
+% Check what mRGC RF positions are in our defined wedge
+inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+          (eccentricityDegs <= eccentricityMax);
+
+% Only keep mRGC RF positions that are in our defined wedge
+xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
+
+%% 6.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
+% Get the mRGC RF positions in degrees along a meridian
+xyDegs = mRGCMosaicTemporal14Degs.rgcRFpositionsDegs;
+
+% Convert RF center positions to polar angle and radial eccentricity.
+[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+thetaDegs = rad2deg(thetaRads);
+
+% Compute how for from the temporal meridian the mRGC RF positions are
+angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+
+% Check what mRGC RF positions are in our defined wedge
+inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+          (eccentricityDegs <= eccentricityMax);
+
+% Only keep mRGC RF positions that are in our defined wedge
+xyDegsSelected = xyDegs(inWedge, :);
+
