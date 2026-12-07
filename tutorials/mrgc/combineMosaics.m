@@ -378,6 +378,8 @@ toc  % Elapsed time is 69.794026 seconds.
 
 
 %% ===== Visualizations =====
+close;
+
 % TODO:
 % 1. Do this for all mosaics
 %       - Only need to check if eccentricityDegs <= eccentricityMax for
@@ -385,6 +387,13 @@ toc  % Elapsed time is 69.794026 seconds.
 %       function.
 % 2. Determine if need to apply to all variables in mRGCMosaic structs or
 % that we just want to keep the positions and responses
+
+saveFigures = true;
+
+alphaVal = 0.3;
+
+fig = figure('Name','Wedge Mosaic', ...
+             'WindowState', 'maximized');
 
 %% 1.4 Visualize foveal cut
 % Get the mRGC RF positions in degrees along a meridian
@@ -398,6 +407,12 @@ inWedge = eccentricityDegs <= 1;
 
 % Only keep mRGC RF positions that are in our defined wedge
 xyDegsSelected = xyDegs(inWedge, :);
+
+% Visualize cut
+s1 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+             'filled', ...
+             'DisplayName', 'Fovea');
+s1.MarkerFaceAlpha = alphaVal;
 
 %% 2.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
 % Get the mRGC RF positions in degrees along a meridian
@@ -420,6 +435,27 @@ inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
 % Only keep mRGC RF positions that are in our defined wedge
 xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
 
+% Visualize cut
+hold on;
+s2 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+             'filled', ...
+             'DisplayName', 'Temporal 2 degrees');
+s2.MarkerFaceAlpha = alphaVal;
+hold off;
+
+%%
+if saveFigures
+    fig = gcf;
+    
+    if isMATLABReleaseOlderThan("R2025a")
+        saveas(fig, "fovea-temp2deg.svg")
+        exportgraphics(fig, "fovea-temp2deg.png", Resolution=300)
+    else
+        exportgraphics(fig, "fovea-temp2deg.svg", BackgroundColor="none")
+        exportgraphics(fig, "fovea-temp2deg.png", Resolution=300, Padding=40)
+    end
+end
+
 %% 3.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
 % Get the mRGC RF positions in degrees along a meridian
 xyDegs = mRGCMosaicTemporal4Degs.rgcRFpositionsDegs;
@@ -440,6 +476,13 @@ inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
 
 % Only keep mRGC RF positions that are in our defined wedge
 xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
+
+% Visualize cut
+hold on;
+s2 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+             'filled', ...
+             'DisplayName', 'Temporal 4 degrees');
+s2.MarkerFaceAlpha = alphaVal;
 
 %% 4.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
 % Get the mRGC RF positions in degrees along a meridian
@@ -462,6 +505,13 @@ inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
 % Only keep mRGC RF positions that are in our defined wedge
 xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
 
+% Visualize cuts
+hold on;
+s3 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+             'filled', ...
+             'DisplayName', 'Temporal 7 degrees');
+s3.MarkerFaceAlpha = alphaVal;
+
 %% 5.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
 % Get the mRGC RF positions in degrees along a meridian
 xyDegs = mRGCMosaicTemporal10Degs.rgcRFpositionsDegs;
@@ -483,6 +533,13 @@ inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
 % Only keep mRGC RF positions that are in our defined wedge
 xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
 
+% Visualize cuts
+hold on;
+s4 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+             'filled', ...
+             'DisplayName', 'Temporal 10 degrees');
+s4.MarkerFaceAlpha = alphaVal;
+
 %% 6.4 Determine if mRGC RF positions are in our wedge based on polar coordinates
 % Get the mRGC RF positions in degrees along a meridian
 xyDegs = mRGCMosaicTemporal14Degs.rgcRFpositionsDegs;
@@ -501,3 +558,32 @@ inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
 % Only keep mRGC RF positions that are in our defined wedge
 xyDegsSelected = xyDegs(inWedge, :);
 
+% Visualize cuts
+hold on;
+s5 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+             'filled', ...
+             'DisplayName', 'Temporal 14 degrees');
+s5.MarkerFaceAlpha = alphaVal;
+hold off;
+
+%%
+title('Wedge''s ganglion cell mosaics')
+xlim([-15.1,-0.9]);
+xticks(-15:-1);
+lgd = legend('Location', 'best', ...
+             'Box', 'off', ...
+             'FontSize', 12);
+title(lgd, 'Retinal patches')
+
+%%
+if saveFigures
+    fig = gcf;
+    
+    if isMATLABReleaseOlderThan("R2025a")
+        saveas(fig, "wedge.svg")
+        exportgraphics(fig, "wedge.png", Resolution=300)
+    else
+        exportgraphics(fig, "wedge.svg", BackgroundColor="none")
+        exportgraphics(fig, "wedge.png", Resolution=300, Padding=40)
+    end
+end
