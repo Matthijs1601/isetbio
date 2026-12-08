@@ -113,6 +113,7 @@ mRGCMosaicResponses = cell(numPatches, numRotations);
 
 sweepTimer = tic;
 for rotationIdx = 1:numRotations
+    fprintf("Running rotation %d...\n   -> Image rotated for %.3f degrees\n", rotationIdx, rotationAnglesDeg(rotationIdx))
     % Rotate image based on precomputed wedge width
     rotatedImage = imrotate(imageRGB, rotationAnglesDeg(rotationIdx), 'bilinear', 'crop');
 
@@ -147,6 +148,8 @@ for rotationIdx = 1:numRotations
         mRGCMosaicResponses{patchIdx, rotationIdx} = mRGCMosaicPatch.compute( ...
             coneMosaicResponse, defaultConeMosaicResponseTemporalSupportSeconds);
     end
+    toc(sweepTimer)
+    fprintf("\n")
 end
 toc(sweepTimer)
 
