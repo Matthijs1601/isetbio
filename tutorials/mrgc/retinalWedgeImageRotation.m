@@ -1,9 +1,16 @@
 %% 0. Select image and define default parameters 
 % ===== 0.1 Select image =====
-[scriptDir,~,~] = fileparts(which('combineMosaicsCopy.m'));
+[scriptDir,~,~] = fileparts(which('retinalWedgeImageRotation.m'));
 imageFileDir = fullfile(scriptDir,'input','Picture1.jpg');
 fprintf('Loading input image... %s\n', imageFileDir)
 imageRGB = imread(imageFileDir);
+
+% Make square image (solves issue with image rotation)
+[numRows, numCols, ~] = size(imageRGB);
+side = min(numRows, numCols);
+cropWindow = centerCropWindow2d([numRows, numCols], [side, side]);
+imageRGB = imcrop(imageRGB, cropWindow);
+
 
 % Define image Field-of-View (FOV) in degrees
 imageFOVDegs = 30.0;
@@ -51,8 +58,9 @@ halfWedgeWidthDeg = wedgeWidthDeg / 2;  % About 9.4737 degrees
 % Temporal meridian is along the negative x-axis
 temporalMeridianInDeg = 180;
 
+
 %% 1. Load mosaics
-tic
+mosaicLoadTimer = tic;
 
 % Parallel (parfor-loop) load times:
 %   - Elapsed time is 265.080038 seconds.
@@ -88,49 +96,59 @@ end
 % To unpack this again, do:
 %   [mRGCMosaicFovea, OIFovea] = mRGCMosaicsInWedge{1, :};
 
-toc
+toc(mosaicLoadTimer)
 
-%% 2. Compute stimulus images
-tic
-
-% Parallel (parfor-loop) load times:
-%   - Elapsed time is 37.628522 seconds.
-%   - Elapsed time is 36.965061 seconds.
-% Sequential (for-loop) load times:
-%   - Elapsed time is 42.453841 seconds.
-%   - Elapsed time is 42.668617 seconds.
-%   - Elapsed time is 38.718868 seconds.
-%   - Elapsed time is 38.923666 seconds.
-% Doesn't really make a difference when running just once
-
+%% 2. Compute mosaic responses for each image rotation
 % TODO:
 %   - Only needs to be done once for foveal patch. Hence, should later move
 %   this out of the loop.
-%   - Image rotation can be done as follows (but should still check
-%   parameter options):
-%       imrotate(imageRGB, angleDeg, 'bilinear', 'crop')
-%   - After image rotation, need to recompute scene and stimulus image
-%
 %   - Make this a function
 
-stimulusRetinalImagePatches = cell(numel(rgcMosaicNames),1);
+numPatches = size(mRGCMosaicsInWedge, 1);
+rotationAnglesDeg = (0:(numberOfWedges - 1)) * wedgeWidthDeg;
+numRotations = numel(rotationAnglesDeg);
 
-for i = 1:numel(rgcMosaicNames)
-    % Unpack patch mosaic and optics
-    [mRGCMosaicPatch, OIPatch] = mRGCMosaicsInWedge{i, :};
+coneMosaicResponses = cell(numPatches, numRotations);
+mRGCMosaicResponses = cell(numPatches, numRotations);
 
-    % Use wavelength samples of pre-loaded optics
-    wavePatch = oiGet(OIPatch, 'wave');  
+sweepTimer = tic;
+for rotationIdx = 1:numRotations
+    % Rotate image based on precomputed wedge width
+    rotatedImage = imrotate(imageRGB, rotationAnglesDeg(rotationIdx), 'bilinear', 'crop');
 
-    % Convert RGB image into an ISET scene, and apply FOV setting
-    stimulusScenePatch = sceneFromFile(imageRGB, 'rgb', [], displaySettings, wavePatch);
-    stimulusScenePatch = sceneSet(stimulusScenePatch, 'fov', imageFOVDegs);
+    % The image changes at each angle, so the first patch needs a fresh scene.
+    sceneWavelengthsNm = [];
 
-    % Compute retinal image
-    stimulusRetinalImagePatches{i,1} = oiCompute(OIPatch, stimulusScenePatch);
+    for patchIdx = 1:numPatches
+        % Calculate response of full foveal patch from unrotated image once
+        if patchIdx == 1 && rotationIdx > 1
+            continue
+        end
+
+        [mRGCMosaicPatch, OIPatch] = mRGCMosaicsInWedge{i, :};  % Unpack patch mosaic and optics
+        patchOpticsWavelengthsNm = oiGet(OIPatch, 'wave');      % Use wavelength samples of pre-loaded optics
+    
+        % Within this rotation, reuse the scene if its wavelength samples match.
+        if ~isequal(patchOpticsWavelengthsNm, sceneWavelengthsNm)
+            % Convert RGB image into an ISET scene, and apply FOV setting
+            stimulusScenePatch = sceneFromFile(rotatedImage, 'rgb', [], displaySettings, patchOpticsWavelengthsNm);
+            stimulusScenePatch = sceneSet(stimulusScenePatch, 'fov', imageFOVDegs);
+            
+            sceneWavelengthsNm = patchOpticsWavelengthsNm;
+        end
+    
+        % Apply patch's optics and compute mosaic responses
+        retinalImage = oiCompute(OIPatch, stimulusScenePatch);
+        coneMosaicResponse = mRGCMosaicPatch.inputConeMosaic.compute( ...
+            retinalImage, ...
+            'opticalImagePositionDegs', mRGCMosaicPatch.eccentricityDegs);
+
+        coneMosaicResponses{patchIdx, rotationIdx} = coneMosaicResponse;
+        mRGCMosaicResponses{patchIdx, rotationIdx} = mRGCMosaicPatch.compute( ...
+            coneMosaicResponse, defaultConeMosaicResponseTemporalSupportSeconds);
+    end
 end
-
-toc
+toc(sweepTimer)
 
 %% 3. Compute mosaic responses (cone and mRGC)
 tic
