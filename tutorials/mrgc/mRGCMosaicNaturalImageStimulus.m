@@ -145,6 +145,13 @@ end
     % changing the mRGC responses by ~0.3%.
     pixelsPerCheck = 128;
     numberOfChecks = 4;
+    % In sceneCreate.m for case{'checkerboard'}: 
+    %   - period = varargin{1}, i.e. pixelsPerCheck
+    %   - spacing = varargin{2}, i.e. numberOfChecks
+    % Meaning each square in the checkerboard counts 128x128 pixels, and
+    % there the checkerboard contains 4 rows and 4 columns.
+    % Hence, should be able to remove this and change the visualization
+    % methods that still use the 'numberOfChecks' variable
 
     % Compute the stimulus scene
     % Set this to the full path of your photograph.
