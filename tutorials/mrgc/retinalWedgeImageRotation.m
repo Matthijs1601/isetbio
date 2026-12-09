@@ -103,11 +103,16 @@ numRotations = numel(rotationAnglesDeg);
 coneMosaicResponses = cell(numPatches, numRotations);
 mRGCMosaicResponses = cell(numPatches, numRotations);
 
+rfPositionsInOriginalImageDegs = cell(numPatches, numRotations);
+
 sweepTimer = tic;
 for rotationIdx = 1:numRotations
     fprintf("Running rotation %d... -> Image rotated for %.3f degrees\n", rotationIdx, rotationAnglesDeg(rotationIdx))
     % Rotate image based on precomputed wedge width
     rotatedImage = imrotate(imageRGB, rotationAnglesDeg(rotationIdx), 'bilinear', 'crop');
+
+    % Determine geometric transformation of points based on rotation angle
+    imageRotation = rigidtform2d(rotationAnglesDeg(rotationIdx), [0 0]);
 
     % The image changes at each angle, so the first patch needs a fresh scene.
     sceneWavelengthsNm = [];
@@ -142,6 +147,11 @@ for rotationIdx = 1:numRotations
         coneMosaicResponses{patchIdx, rotationIdx} = coneMosaicResponse;
         mRGCMosaicResponses{patchIdx, rotationIdx} = mRGCMosaicPatch.compute( ...
             coneMosaicResponse, defaultConeMosaicResponseTemporalSupportSeconds);
+        
+        % Compute coordinates of RGCs in original image by applying the
+        % inverse geometric transformation
+        rfPositionsInOriginalImageDegs{patchIdx, rotationIdx} = ...
+            transformPointsInverse(imageRotation, mRGCMosaicPatch.rgcRFpositionsDegs);
     end
     toc(sweepTimer)
     fprintf("\n")
@@ -396,4 +406,5 @@ if false
             exportgraphics(fig, "wedge.png", Resolution=300, Padding=40)
         end
     end
+
 end
