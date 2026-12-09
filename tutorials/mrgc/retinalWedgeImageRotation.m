@@ -113,7 +113,7 @@ mRGCMosaicResponses = cell(numPatches, numRotations);
 
 sweepTimer = tic;
 for rotationIdx = 1:numRotations
-    fprintf("Running rotation %d...\n   -> Image rotated for %.3f degrees\n", rotationIdx, rotationAnglesDeg(rotationIdx))
+    fprintf("Running rotation %d... -> Image rotated for %.3f degrees\n", rotationIdx, rotationAnglesDeg(rotationIdx))
     % Rotate image based on precomputed wedge width
     rotatedImage = imrotate(imageRGB, rotationAnglesDeg(rotationIdx), 'bilinear', 'crop');
 
@@ -125,12 +125,15 @@ for rotationIdx = 1:numRotations
         if patchIdx == 1 && rotationIdx > 1
             continue
         end
+        fprintf("\tPatch %d...\n", patchIdx)
 
-        [mRGCMosaicPatch, OIPatch] = mRGCMosaicsInWedge{i, :};  % Unpack patch mosaic and optics
-        patchOpticsWavelengthsNm = oiGet(OIPatch, 'wave');      % Use wavelength samples of pre-loaded optics
+        [mRGCMosaicPatch, OIPatch] = mRGCMosaicsInWedge{patchIdx, :};   % Unpack patch mosaic and optics
+        patchOpticsWavelengthsNm = oiGet(OIPatch, 'wave');              % Use wavelength samples of pre-loaded optics
     
         % Within this rotation, reuse the scene if its wavelength samples match.
         if ~isequal(patchOpticsWavelengthsNm, sceneWavelengthsNm)
+            fprintf("\t\t(Re)computing stimulus scene for patch %d...\n", patchIdx)
+
             % Convert RGB image into an ISET scene, and apply FOV setting
             stimulusScenePatch = sceneFromFile(rotatedImage, 'rgb', [], displaySettings, patchOpticsWavelengthsNm);
             stimulusScenePatch = sceneSet(stimulusScenePatch, 'fov', imageFOVDegs);
@@ -151,46 +154,6 @@ for rotationIdx = 1:numRotations
     toc(sweepTimer)
     fprintf("\n")
 end
-toc(sweepTimer)
-
-%% 3. Compute mosaic responses (cone and mRGC)
-tic
-
-% Parallel (parfor-loop) load times:
-%   - Elapsed time is 30.143466 seconds.
-%   - Elapsed time is 28.631163 seconds.
-% Sequential (for-loop) load times:
-%   - Elapsed time is 40.099809 seconds.
-%   - Elapsed time is 42.382073 seconds.
-%   - Elapsed time is 29.666029 seconds.
-
-% TODO:
-%   - Make this a function
-
-
-coneMosaicResponses = cell(numel(rgcMosaicNames),1);
-mRGCMosaicResponses = cell(numel(rgcMosaicNames),1);
-
-for i = 1:numel(rgcMosaicNames)
-    % Unpack patch mosaic and optics
-    [mRGCMosaicPatch, OIPatch] = mRGCMosaicsInWedge{i, :};
-    stimulusRetinalImagePatch = stimulusRetinalImagePatches{i,1};
-
-    % Compute the cone mosaic response
-    coneMosaicResponse = mRGCMosaicPatch.inputConeMosaic.compute(...
-        stimulusRetinalImagePatch, ...
-        'opticalImagePositionDegs', mRGCMosaicPatch.eccentricityDegs);
-    
-    % Compute the mRGC mosaic response using the default mRGC-RF gains
-    mRGCMosaicResponseDefaultGain = mRGCMosaicPatch.compute( ...
-        coneMosaicResponse, defaultConeMosaicResponseTemporalSupportSeconds);
-    
-    % Store responses
-    coneMosaicResponses{i,1} = coneMosaicResponse;
-    mRGCMosaicResponses{i,1} = mRGCMosaicResponseDefaultGain;
-end
-
-toc
 
 %% TODO
 % Think about if we want to use a different gain method for computing 
@@ -211,19 +174,12 @@ toc
 % theMRGCMosaicResponseIntegratedConeApertureBasedGain = theMRGCMosaic.compute( ...
 % theConeMosaicResponse, defaultConeMosaicResponseTemporalSupportSeconds);
 
-%% TODO - Image rotation
-% 1. Check if there are any existing functions or parameters that allow us
-% to do this in the ISETBio and ISETCam packages.
-%       - Look at parameters for sceneFromFile or sceneSet.
-% 2. If not possible, do we need to apply a rotation to the image, save
-% this image, and load it again to create a new ISETCam scene? 
-%       - This would make it a bit harder. If so, look if it is possible to
-%       add something that allows us to rotate the image and keep the
-%       original image dimensions. This should ensure the dimensions and
-%       thus also pixel locations etc used in oiCompute, taking into
-%       account imageFOVDegs.
-%
-% 3. Vice versa, we can apply a counter rotation to the eccentricityDegs
+%% Image rotation
+% 1-2. DONE -> image rotation preserving original image dimensions. This
+% ensures that dimensions and pixel locations should stay the same.
+
+%% TODO - Response mapping to original pixel locations
+% 3. Vice versa, we need to apply a counter rotation to the mosaic
 % locations of the mRGC receptive field centers. By doing so, the mRGC
 % receptive field center locations can be mapped back to the original image
 
