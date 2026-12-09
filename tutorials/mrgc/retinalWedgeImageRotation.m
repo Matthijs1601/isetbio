@@ -13,14 +13,15 @@ imageRGB = imcrop(imageRGB, cropWindow);
 
 
 % Define image Field-of-View (FOV) in degrees
-imageFOVDegs = 30.0;
+imageFOVinDegs = 30.0;
 
 
 % ===== 0.2 Default display settings =====
 % Example display calibration supplied with ISETCam.
 % See ./isetcam/data/displays for other examples, 
 % e.g. 'LCD-Apple.mat', 'LCD-Dell.mat', 'LCD-HP.mat', etc.
-displaySettings = 'LCD-Apple.mat';
+displayPresetName = 'LCD-Apple.mat';
+displayCalibration = displayCreate(displayPresetName);
 
 
 % ===== 0.3 Default mosaic specifiers for pre-baked mRGC mosaics =====
@@ -61,15 +62,6 @@ temporalMeridianInDeg = 180;
 
 %% 1. Load mosaics
 mosaicLoadTimer = tic;
-
-% Parallel (parfor-loop) load times:
-%   - Elapsed time is 265.080038 seconds.
-%   - Elapsed time is 255.175098 seconds.
-% Sequential (for-loop) load times:
-%   - Elapsed time is 149.959646 seconds.
-%   - Elapsed time is 144.406469 seconds.
-%   - Elapsed time is 140.107759 seconds.
-% So, lets just use a regular for-loop for loading the mosaics + optics...
 
 % TODO:
 %   - Make this a function
@@ -135,8 +127,8 @@ for rotationIdx = 1:numRotations
             fprintf("\t\t(Re)computing stimulus scene for patch %d...\n", patchIdx)
 
             % Convert RGB image into an ISET scene, and apply FOV setting
-            stimulusScenePatch = sceneFromFile(rotatedImage, 'rgb', [], displaySettings, patchOpticsWavelengthsNm);
-            stimulusScenePatch = sceneSet(stimulusScenePatch, 'fov', imageFOVDegs);
+            stimulusScenePatch = sceneFromFile(rotatedImage, 'rgb', [], displayCalibration, patchOpticsWavelengthsNm);
+            stimulusScenePatch = sceneSet(stimulusScenePatch, 'fov', imageFOVinDegs);
             
             sceneWavelengthsNm = patchOpticsWavelengthsNm;
         end
@@ -197,208 +189,211 @@ close;
 % 2. Determine if need to apply to all variables in mRGCMosaic structs or
 % that we just want to keep the positions and responses
 
-saveFigures = true;
-
-alphaVal = 0.3;
-
-fig = figure('Name','Wedge Mosaic', ...
-             'WindowState', 'maximized');
-
-% ===== 4.1 Visualizing foveal cut =====
-% Get the mRGC RF positions in degrees along a meridian
-xyDegs = mRGCMosaicFovea.rgcRFpositionsDegs;
-
-% Convert RF center positions to polar angle and radial eccentricity.
-[~, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
-
-% Check what mRGC RF positions are in our defined wedge
-inWedge = eccentricityDegs <= 1;
-
-% Only keep mRGC RF positions that are in our defined wedge
-xyDegsSelected = xyDegs(inWedge, :);
-
-% Visualize cut
-s1 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
-             'filled', ...
-             'DisplayName', 'Fovea');
-s1.MarkerFaceAlpha = alphaVal;
-
-
-% ===== 4.2 Visualizing temporal 2 degrees cut =====
-% Get the mRGC RF positions in degrees along a meridian
-xyDegs = mRGCMosaicTemporal2Degs.rgcRFpositionsDegs;
-
-% Convert RF center positions to polar angle and radial eccentricity.
-[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
-thetaDegs = rad2deg(thetaRads);
-
-% Compute how for from the temporal meridian the mRGC RF positions are
-angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
-
-% Only keep cells that are not in the next patch
-nonDuplicate = xyDegs(:,1) >= -2.5;
-
-% Check what mRGC RF positions are in our defined wedge
-inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-          (eccentricityDegs <= eccentricityMax);
-
-% Only keep mRGC RF positions that are in our defined wedge
-xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
-
-% Visualize cut
-hold on;
-s2 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
-             'filled', ...
-             'DisplayName', 'Temporal 2 degrees');
-s2.MarkerFaceAlpha = alphaVal;
-hold off;
-
-% Save figure with foveal mosaic and temporal 2 degrees mosaic 
 if false
-    fig = gcf;
+
+    saveFigures = true;
     
-    if isMATLABReleaseOlderThan("R2025a")
-        saveas(fig, "fovea-temp2deg.svg")
-        exportgraphics(fig, "fovea-temp2deg.png", Resolution=300)
-    else
-        exportgraphics(fig, "fovea-temp2deg.svg", BackgroundColor="none")
-        exportgraphics(fig, "fovea-temp2deg.png", Resolution=300, Padding=40)
+    alphaVal = 0.3;
+    
+    fig = figure('Name','Wedge Mosaic', ...
+                 'WindowState', 'maximized');
+    
+    % ===== 4.1 Visualizing foveal cut =====
+    % Get the mRGC RF positions in degrees along a meridian
+    xyDegs = mRGCMosaicFovea.rgcRFpositionsDegs;
+    
+    % Convert RF center positions to polar angle and radial eccentricity.
+    [~, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+    
+    % Check what mRGC RF positions are in our defined wedge
+    inWedge = eccentricityDegs <= 1;
+    
+    % Only keep mRGC RF positions that are in our defined wedge
+    xyDegsSelected = xyDegs(inWedge, :);
+    
+    % Visualize cut
+    s1 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+                 'filled', ...
+                 'DisplayName', 'Fovea');
+    s1.MarkerFaceAlpha = alphaVal;
+    
+    
+    % ===== 4.2 Visualizing temporal 2 degrees cut =====
+    % Get the mRGC RF positions in degrees along a meridian
+    xyDegs = mRGCMosaicTemporal2Degs.rgcRFpositionsDegs;
+    
+    % Convert RF center positions to polar angle and radial eccentricity.
+    [thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+    thetaDegs = rad2deg(thetaRads);
+    
+    % Compute how for from the temporal meridian the mRGC RF positions are
+    angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+    
+    % Only keep cells that are not in the next patch
+    nonDuplicate = xyDegs(:,1) >= -2.5;
+    
+    % Check what mRGC RF positions are in our defined wedge
+    inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+              (eccentricityDegs <= eccentricityMax);
+    
+    % Only keep mRGC RF positions that are in our defined wedge
+    xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
+    
+    % Visualize cut
+    hold on;
+    s2 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+                 'filled', ...
+                 'DisplayName', 'Temporal 2 degrees');
+    s2.MarkerFaceAlpha = alphaVal;
+    hold off;
+    
+    % Save figure with foveal mosaic and temporal 2 degrees mosaic 
+    if false
+        fig = gcf;
+        
+        if isMATLABReleaseOlderThan("R2025a")
+            saveas(fig, "fovea-temp2deg.svg")
+            exportgraphics(fig, "fovea-temp2deg.png", Resolution=300)
+        else
+            exportgraphics(fig, "fovea-temp2deg.svg", BackgroundColor="none")
+            exportgraphics(fig, "fovea-temp2deg.png", Resolution=300, Padding=40)
+        end
     end
-end
-
-
-% ===== 4.3 Visualizing temporal 4 degrees cut =====
-% Get the mRGC RF positions in degrees along a meridian
-xyDegs = mRGCMosaicTemporal4Degs.rgcRFpositionsDegs;
-
-% Convert RF center positions to polar angle and radial eccentricity.
-[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
-thetaDegs = rad2deg(thetaRads);
-
-% Compute how for from the temporal meridian the mRGC RF positions are
-angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
-
-% Only keep cells that are not in the next patch
-nonDuplicate = xyDegs(:,1) >= -5.0;
-
-% Check what mRGC RF positions are in our defined wedge
-inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-          (eccentricityDegs <= eccentricityMax);
-
-% Only keep mRGC RF positions that are in our defined wedge
-xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
-
-% Visualize cut
-hold on;
-s2 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
-             'filled', ...
-             'DisplayName', 'Temporal 4 degrees');
-s2.MarkerFaceAlpha = alphaVal;
-
-
-% % ===== 4.4 Visualizing temporal 7 degrees cut =====
-% Get the mRGC RF positions in degrees along a meridian
-xyDegs = mRGCMosaicTemporal7Degs.rgcRFpositionsDegs;
-
-% Convert RF center positions to polar angle and radial eccentricity.
-[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
-thetaDegs = rad2deg(thetaRads);
-
-% Compute how for from the temporal meridian the mRGC RF positions are
-angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
-
-% Only keep cells that are not in the next patch
-nonDuplicate = xyDegs(:,1) >= -8;
-
-% Check what mRGC RF positions are in our defined wedge
-inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-          (eccentricityDegs <= eccentricityMax);
-
-% Only keep mRGC RF positions that are in our defined wedge
-xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
-
-% Visualize cuts
-hold on;
-s3 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
-             'filled', ...
-             'DisplayName', 'Temporal 7 degrees');
-s3.MarkerFaceAlpha = alphaVal;
-
-
-% ===== 4.5 Visualizing temporal 10 degrees cut =====
-% Get the mRGC RF positions in degrees along a meridian
-xyDegs = mRGCMosaicTemporal10Degs.rgcRFpositionsDegs;
-
-% Convert RF center positions to polar angle and radial eccentricity.
-[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
-thetaDegs = rad2deg(thetaRads);
-
-% Compute how for from the temporal meridian the mRGC RF positions are
-angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
-
-% Only keep cells that are not in the next patch
-nonDuplicate = xyDegs(:,1) >= -11.5;
-
-% Check what mRGC RF positions are in our defined wedge
-inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-          (eccentricityDegs <= eccentricityMax);
-
-% Only keep mRGC RF positions that are in our defined wedge
-xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
-
-% Visualize cuts
-hold on;
-s4 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
-             'filled', ...
-             'DisplayName', 'Temporal 10 degrees');
-s4.MarkerFaceAlpha = alphaVal;
-
-
-% ===== 4.6 Visualizing temporal 14 degrees cut =====
-% Get the mRGC RF positions in degrees along a meridian
-xyDegs = mRGCMosaicTemporal14Degs.rgcRFpositionsDegs;
-
-% Convert RF center positions to polar angle and radial eccentricity.
-[thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
-thetaDegs = rad2deg(thetaRads);
-
-% Compute how for from the temporal meridian the mRGC RF positions are
-angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
-
-% Check what mRGC RF positions are in our defined wedge
-inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-          (eccentricityDegs <= eccentricityMax);
-
-% Only keep mRGC RF positions that are in our defined wedge
-xyDegsSelected = xyDegs(inWedge, :);
-
-% Visualize cuts
-hold on;
-s5 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
-             'filled', ...
-             'DisplayName', 'Temporal 14 degrees');
-s5.MarkerFaceAlpha = alphaVal;
-hold off;
-
-
-% Figure improvements
-title('Wedge''s ganglion cell mosaics')
-xlim([-15.1,-0.9]);
-xticks(-15:-1);
-lgd = legend('Location', 'best', ...
-             'Box', 'off', ...
-             'FontSize', 12);
-title(lgd, 'Retinal patches')
-
-% Save wedge figure
-if saveFigures
-    fig = gcf;
     
-    if isMATLABReleaseOlderThan("R2025a")
-        saveas(fig, "wedge.svg")
-        exportgraphics(fig, "wedge.png", Resolution=300)
-    else
-        exportgraphics(fig, "wedge.svg", BackgroundColor="none")
-        exportgraphics(fig, "wedge.png", Resolution=300, Padding=40)
+    
+    % ===== 4.3 Visualizing temporal 4 degrees cut =====
+    % Get the mRGC RF positions in degrees along a meridian
+    xyDegs = mRGCMosaicTemporal4Degs.rgcRFpositionsDegs;
+    
+    % Convert RF center positions to polar angle and radial eccentricity.
+    [thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+    thetaDegs = rad2deg(thetaRads);
+    
+    % Compute how for from the temporal meridian the mRGC RF positions are
+    angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+    
+    % Only keep cells that are not in the next patch
+    nonDuplicate = xyDegs(:,1) >= -5.0;
+    
+    % Check what mRGC RF positions are in our defined wedge
+    inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+              (eccentricityDegs <= eccentricityMax);
+    
+    % Only keep mRGC RF positions that are in our defined wedge
+    xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
+    
+    % Visualize cut
+    hold on;
+    s2 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+                 'filled', ...
+                 'DisplayName', 'Temporal 4 degrees');
+    s2.MarkerFaceAlpha = alphaVal;
+    
+    
+    % % ===== 4.4 Visualizing temporal 7 degrees cut =====
+    % Get the mRGC RF positions in degrees along a meridian
+    xyDegs = mRGCMosaicTemporal7Degs.rgcRFpositionsDegs;
+    
+    % Convert RF center positions to polar angle and radial eccentricity.
+    [thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+    thetaDegs = rad2deg(thetaRads);
+    
+    % Compute how for from the temporal meridian the mRGC RF positions are
+    angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+    
+    % Only keep cells that are not in the next patch
+    nonDuplicate = xyDegs(:,1) >= -8;
+    
+    % Check what mRGC RF positions are in our defined wedge
+    inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+              (eccentricityDegs <= eccentricityMax);
+    
+    % Only keep mRGC RF positions that are in our defined wedge
+    xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
+    
+    % Visualize cuts
+    hold on;
+    s3 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+                 'filled', ...
+                 'DisplayName', 'Temporal 7 degrees');
+    s3.MarkerFaceAlpha = alphaVal;
+    
+    
+    % ===== 4.5 Visualizing temporal 10 degrees cut =====
+    % Get the mRGC RF positions in degrees along a meridian
+    xyDegs = mRGCMosaicTemporal10Degs.rgcRFpositionsDegs;
+    
+    % Convert RF center positions to polar angle and radial eccentricity.
+    [thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+    thetaDegs = rad2deg(thetaRads);
+    
+    % Compute how for from the temporal meridian the mRGC RF positions are
+    angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+    
+    % Only keep cells that are not in the next patch
+    nonDuplicate = xyDegs(:,1) >= -11.5;
+    
+    % Check what mRGC RF positions are in our defined wedge
+    inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+              (eccentricityDegs <= eccentricityMax);
+    
+    % Only keep mRGC RF positions that are in our defined wedge
+    xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
+    
+    % Visualize cuts
+    hold on;
+    s4 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+                 'filled', ...
+                 'DisplayName', 'Temporal 10 degrees');
+    s4.MarkerFaceAlpha = alphaVal;
+    
+    
+    % ===== 4.6 Visualizing temporal 14 degrees cut =====
+    % Get the mRGC RF positions in degrees along a meridian
+    xyDegs = mRGCMosaicTemporal14Degs.rgcRFpositionsDegs;
+    
+    % Convert RF center positions to polar angle and radial eccentricity.
+    [thetaRads, eccentricityDegs] = cart2pol(xyDegs(:,1), xyDegs(:,2));
+    thetaDegs = rad2deg(thetaRads);
+    
+    % Compute how for from the temporal meridian the mRGC RF positions are
+    angleFromCenter = temporalMeridianInDeg - abs(thetaDegs);
+    
+    % Check what mRGC RF positions are in our defined wedge
+    inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
+              (eccentricityDegs <= eccentricityMax);
+    
+    % Only keep mRGC RF positions that are in our defined wedge
+    xyDegsSelected = xyDegs(inWedge, :);
+    
+    % Visualize cuts
+    hold on;
+    s5 = scatter(xyDegsSelected(:,1), xyDegsSelected(:,2), ...
+                 'filled', ...
+                 'DisplayName', 'Temporal 14 degrees');
+    s5.MarkerFaceAlpha = alphaVal;
+    hold off;
+    
+    
+    % Figure improvements
+    title('Wedge''s ganglion cell mosaics')
+    xlim([-15.1,-0.9]);
+    xticks(-15:-1);
+    lgd = legend('Location', 'best', ...
+                 'Box', 'off', ...
+                 'FontSize', 12);
+    title(lgd, 'Retinal patches')
+    
+    % Save wedge figure
+    if saveFigures
+        fig = gcf;
+        
+        if isMATLABReleaseOlderThan("R2025a")
+            saveas(fig, "wedge.svg")
+            exportgraphics(fig, "wedge.png", Resolution=300)
+        else
+            exportgraphics(fig, "wedge.svg", BackgroundColor="none")
+            exportgraphics(fig, "wedge.png", Resolution=300, Padding=40)
+        end
     end
 end
