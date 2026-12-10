@@ -1,21 +1,36 @@
 %% 0. Select image and define default parameters 
+close all;
+
+showFigures = true;
+
 % ===== 0.1 Select image =====
 [scriptDir,~,~] = fileparts(which('retinalWedgeImageRotation.m'));
 imageFileDir = fullfile(scriptDir,'input','Picture1.jpg');
 fprintf('Loading input image... %s\n', imageFileDir)
 imageRGB = imread(imageFileDir);
 
-% Make square image (solves issue with image rotation)
-[numRows, numCols, ~] = size(imageRGB);
-side = min(numRows, numCols);
-cropWindow = centerCropWindow2d([numRows, numCols], [side, side]);
-imageRGB = imcrop(imageRGB, cropWindow);
+clear scriptDir imageFileDir;
+
+if showFigures, figure; imshow(imageRGB); end
+
+%%
+% preprocessImageRGB(imageRGB, upsampleScale)
+imageRGB = preprocessImageRGB(imageRGB, 4);
+
+if showFigures
+    figure; imshow(imageRGB);
+
+    % imrotate(...) without upsampling first:
+    %   - method: 'nearest', 'bilinear', 'bicubic'
+    %       - 'nearest': jagged lines, but retains exact colors
+    %       - 'bilinear': straighter lines, "intermediate" colors
+    % If upsampled first, lines also look straight with 'nearest'
+    rotatedImage = imrotate(imageRGB, 360/19, 'nearest', 'crop');
+    figure; imshow(rotatedImage); 
+end
 
 
-% Define image Field-of-View (FOV) in degrees
-imageFOVinDegs = 30.0;
-
-
+%%
 % ===== 0.2 Default display settings =====
 % Example display calibration supplied with ISETCam.
 % See ./isetcam/data/displays for other examples, 
@@ -23,16 +38,22 @@ imageFOVinDegs = 30.0;
 displayPresetName = 'LCD-Apple.mat';
 displayCalibration = displayCreate(displayPresetName);
 
-
 % ===== 0.3 Default mosaic specifiers for pre-baked mRGC mosaics =====
-coneMosaicSpecies = 'human';
-opticsSubjectName = 'JCNpaperDefaultSubject';
-targetVisualSTFdescriptor = 'default';
+defaultMosaicSettings.coneMosaicSpecies = 'human';
+defaultMosaicSettings.opticsSubjectName = 'JCNpaperDefaultSubject';
+defaultMosaicSettings.targetVisualSTFdescriptor = 'default';
 
 
 % ===== 0.4 Other default settings =====
-defaultConeMosaicResponseTemporalSupportSeconds = [0];
+defaultMosaicSettings.coneMosaicResponseTemporalSupportSeconds = [0];
 
+
+%%
+% ===== Define image Field-of-View (FOV) =====
+imageFOVinDegs = 30.0;  % in degrees
+
+% ===== Retina Simulation Settings =====
+maxEccentricity = 15;  % Results in a 30 degree FOV.
 rgcMosaicNames = {...
     'JCNpaperFovealMosaic'; ...
     'JCNpaperTemporal2DegsMosaic';  ...
@@ -40,79 +61,45 @@ rgcMosaicNames = {...
     'JCNpaperTemporal7DegsMosaic'; ...
     'JCNpaperTemporal10DegsMosaic'; ...
     'JCNpaperTemporal14DegsMosaic'
-};
+    };
 
-
-% ===== 0.5 Determine wedge size =====
-eccentricityMax = 15;  % Results in a 30 degree FOV.
-
-% Calculate number of wedges
-outerPatchHalfHeightDeg = 2.5;  % Half the height of Temporal14Degs patch/mosaic
-
-maxWedgeWidthDeg = 2 * asind(outerPatchHalfHeightDeg / eccentricityMax);
-unroundedWedgeCount = 360 / maxWedgeWidthDeg;   % About 18.7616 wedges before rounding up
-numberOfWedges = ceil(unroundedWedgeCount);     % 19
-
-wedgeWidthDeg = 360 / numberOfWedges;   % About 18.9474 degrees
-halfWedgeWidthDeg = wedgeWidthDeg / 2;  % About 9.4737 degrees
-
-% Temporal meridian is along the negative x-axis
-temporalMeridianInDeg = 180;
-
-
-%% 1. Load mosaics
-mosaicLoadTimer = tic;
-
-% TODO:
-%   - Make this a function
-
-mRGCMosaicsInWedge = cell(numel(rgcMosaicNames),2);
-
-for i = 1:numel(rgcMosaicNames)
-    rgcMosaicName = rgcMosaicNames{i};
-
-    % Load pre-baked mosaic
-    [mRGCMosaicPatch, OIPatch] = mRGCMosaic.loadPrebakedMosaic(...
-        coneMosaicSpecies, opticsSubjectName, rgcMosaicName, targetVisualSTFdescriptor, ...
-        'computeTheMosaicOptics', true, ...
-        'wavefrontSpatialSamples', 301);
-    
-    % Noise-free responses
-    mRGCMosaicPatch.inputConeMosaic.noiseFlag = 'none';
-    mRGCMosaicPatch.noiseFlag = 'none';
-    
-    % Store patch mosaic and corresponding optics in wedge variable
-    mRGCMosaicsInWedge(i, :) = {mRGCMosaicPatch, OIPatch};
-end
+%% 1. Load mosaics and optics
+tic
+mRGCMosaicsInWedge = loadPrebakedMosaicsAndOptics(rgcMosaicNames, defaultMosaicSettings);
+toc
 
 % To unpack this again, do:
-%   [mRGCMosaicFovea, OIFovea] = mRGCMosaicsInWedge{1, :};
+%   [mRGCMosaicPatch, OIPatch] = mRGCMosaicsInWedge{1, :};
 
-toc(mosaicLoadTimer)
 
 %% 2. Compute mosaic responses for each image rotation
-% TODO:
-%   - Only needs to be done once for foveal patch. Hence, should later move
-%   this out of the loop.
-%   - Make this a function
 
-numPatches = size(mRGCMosaicsInWedge, 1);
+% Compute number of wedges
+numberOfWedges = computeNumberOfWedges(rgcMosaicNames, maxEccentricity, defaultMosaicSettings);
+
+% Compute angles of rotation for each wedge
+wedgeWidthDeg = 360 / numberOfWedges;
 rotationAnglesDeg = (0:(numberOfWedges - 1)) * wedgeWidthDeg;
+
+% Get number of patches and number of wedge rotations
+numPatches = size(mRGCMosaicsInWedge, 1);
 numRotations = numel(rotationAnglesDeg);
 
+%%
+% TODO:
+%   - Make this a function
+
 coneMosaicResponses = cell(numPatches, numRotations);
-mRGCMosaicResponses = cell(numPatches, numRotations);
 
-rfPositionsInOriginalImageDegs = cell(numPatches, numRotations);
-
+% Timings:
+%   - Elapsed time is 449.310493 seconds.
 sweepTimer = tic;
+
 for rotationIdx = 1:numRotations
     fprintf("Running rotation %d... -> Image rotated for %.3f degrees\n", rotationIdx, rotationAnglesDeg(rotationIdx))
-    % Rotate image based on precomputed wedge width
-    rotatedImage = imrotate(imageRGB, rotationAnglesDeg(rotationIdx), 'bilinear', 'crop');
 
-    % Determine geometric transformation of points based on rotation angle
-    imageRotation = rigidtform2d(rotationAnglesDeg(rotationIdx), [0 0]);
+    % Rotate image based on precomputed wedge width
+    rotatedImage = imrotate(imageRGB, rotationAnglesDeg(rotationIdx), 'nearest', 'crop');
 
     % The image changes at each angle, so the first patch needs a fresh scene.
     sceneWavelengthsNm = [];
@@ -126,7 +113,7 @@ for rotationIdx = 1:numRotations
 
         [mRGCMosaicPatch, OIPatch] = mRGCMosaicsInWedge{patchIdx, :};   % Unpack patch mosaic and optics
         patchOpticsWavelengthsNm = oiGet(OIPatch, 'wave');              % Use wavelength samples of pre-loaded optics
-    
+
         % Within this rotation, reuse the scene if its wavelength samples match.
         if ~isequal(patchOpticsWavelengthsNm, sceneWavelengthsNm)
             fprintf("\t\t(Re)computing stimulus scene for patch %d...\n", patchIdx)
@@ -134,10 +121,12 @@ for rotationIdx = 1:numRotations
             % Convert RGB image into an ISET scene, and apply FOV setting
             stimulusScenePatch = sceneFromFile(rotatedImage, 'rgb', [], displayCalibration, patchOpticsWavelengthsNm);
             stimulusScenePatch = sceneSet(stimulusScenePatch, 'fov', imageFOVinDegs);
-            
+
             sceneWavelengthsNm = patchOpticsWavelengthsNm;
         end
-    
+        
+        fprintf("\t\tComputing stimulus scene for patch %d...\n", patchIdx)
+
         % Apply patch's optics and compute mosaic responses
         retinalImage = oiCompute(OIPatch, stimulusScenePatch);
         coneMosaicResponse = mRGCMosaicPatch.inputConeMosaic.compute( ...
@@ -145,17 +134,85 @@ for rotationIdx = 1:numRotations
             'opticalImagePositionDegs', mRGCMosaicPatch.eccentricityDegs);
 
         coneMosaicResponses{patchIdx, rotationIdx} = coneMosaicResponse;
-        mRGCMosaicResponses{patchIdx, rotationIdx} = mRGCMosaicPatch.compute( ...
-            coneMosaicResponse, defaultConeMosaicResponseTemporalSupportSeconds);
-        
-        % Compute coordinates of RGCs in original image by applying the
-        % inverse geometric transformation
-        rfPositionsInOriginalImageDegs{patchIdx, rotationIdx} = ...
-            transformPointsInverse(imageRotation, mRGCMosaicPatch.rgcRFpositionsDegs);
+        clear retinalImage;
     end
-    toc(sweepTimer)
-    fprintf("\n")
 end
+toc(sweepTimer)
+
+%%
+
+% Approach 1
+fprintf("Approach 1:\n-----------\n")
+
+% Timings:
+%   - Elapsed time is 214.424840 seconds.
+%   - Elapsed time is 211.866197 seconds.
+mRGCTimer = tic;
+mRGCMosaicResponses = cell(numPatches, numRotations);
+
+for rotationIdx = 1:numRotations
+    fprintf("Rotation %d...\n", rotationIdx)
+    for patchIdx = 1:numPatches
+        % Calculate response of full foveal patch from unrotated image once
+        if patchIdx == 1 && rotationIdx > 1
+            continue
+        end
+        fprintf("\tPatch %d...\n", patchIdx)
+
+        mRGCMosaicPatch = mRGCMosaicsInWedge{patchIdx, 1};   % Get patch mosaic
+
+        coneMosaicResponse = coneMosaicResponses{patchIdx, rotationIdx};
+        mRGCMosaicResponses{patchIdx, rotationIdx} = mRGCMosaicPatch.compute( ...
+            coneMosaicResponse, defaultMosaicSettings.coneMosaicResponseTemporalSupportSeconds);
+    end
+end
+toc(mRGCTimer)
+
+
+% Approach 2
+fprintf("Approach 2:\n-----------\n")
+
+% Timings:
+%   - Elapsed time is 16.475245 seconds.
+%   - Elapsed time is 16.490339 seconds.
+mRGCTimer2 = tic;
+mRGCMosaicResponses2 = cell(numPatches, numRotations);
+
+for patchIdx = 1:numPatches
+    fprintf("\tPatch %d...\n", patchIdx)
+    % The foveal row contains only the unrotated response.
+    computedRotationIndices = find(~cellfun(@isempty, coneMosaicResponses(patchIdx, :)));
+    if isempty(computedRotationIndices)
+        continue
+    end
+
+    mRGCMosaicPatch = mRGCMosaicsInWedge{patchIdx, 1};
+
+    % Stack the rotations as independent instances with one time point each.
+    coneResponsesForPatch = cat(1, coneMosaicResponses{patchIdx, computedRotationIndices});
+    mRGCResponsesForPatch = mRGCMosaicPatch.compute( ...
+        coneResponsesForPatch, defaultMosaicSettings.coneMosaicResponseTemporalSupportSeconds);
+
+    for instanceIdx = 1:numel(computedRotationIndices)
+        rotationIdx = computedRotationIndices(instanceIdx);
+        mRGCMosaicResponses2{patchIdx, rotationIdx} = ...
+            mRGCResponsesForPatch(instanceIdx, :, :);
+    end
+end
+toc(mRGCTimer2)
+
+% Check if responses are the same
+absTol = 1e-12;
+sameResponse = cellfun(@(a, b) isequal(size(a), size(b)) && ...
+    all(abs(a(:) - b(:)) <= absTol), ...
+    mRGCMosaicResponses, mRGCMosaicResponses2);
+
+allResponsesAgree = all(sameResponse(:));
+
+%%
+rfPositionsInOriginalImageDegs = mapRFPositionsToOriginalImage( ...
+    mRGCMosaicsInWedge(:, 1), mRGCMosaicResponses, rotationAnglesDeg);
+
 
 %% TODO
 % Think about if we want to use a different gain method for computing 
@@ -174,7 +231,7 @@ end
 % 
 % % Compute the mRGC mosaic response using the integrated cone aperture gain
 % theMRGCMosaicResponseIntegratedConeApertureBasedGain = theMRGCMosaic.compute( ...
-% theConeMosaicResponse, defaultConeMosaicResponseTemporalSupportSeconds);
+% theConeMosaicResponse, defaultMosaicSettings.coneMosaicResponseTemporalSupportSeconds);
 
 %% Image rotation
 % 1-2. DONE -> image rotation preserving original image dimensions. This
@@ -193,7 +250,7 @@ close;
 
 % TODO:
 % 1. Do this for all mosaics
-%       - Only need to check if eccentricityDegs <= eccentricityMax for
+%       - Only need to check if eccentricityDegs <= maxEccentricity for
 %       last patch, but can keep it to later create an always working
 %       function.
 % 2. Determine if need to apply to all variables in mRGCMosaic structs or
@@ -203,6 +260,9 @@ if false
 
     saveFigures = true;
     
+    % Temporal meridian is along the negative x-axis
+    temporalMeridianInDeg = 180;
+
     alphaVal = 0.3;
     
     fig = figure('Name','Wedge Mosaic', ...
@@ -244,7 +304,7 @@ if false
     
     % Check what mRGC RF positions are in our defined wedge
     inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-              (eccentricityDegs <= eccentricityMax);
+              (eccentricityDegs <= maxEccentricity);
     
     % Only keep mRGC RF positions that are in our defined wedge
     xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
@@ -287,7 +347,7 @@ if false
     
     % Check what mRGC RF positions are in our defined wedge
     inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-              (eccentricityDegs <= eccentricityMax);
+              (eccentricityDegs <= maxEccentricity);
     
     % Only keep mRGC RF positions that are in our defined wedge
     xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
@@ -316,7 +376,7 @@ if false
     
     % Check what mRGC RF positions are in our defined wedge
     inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-              (eccentricityDegs <= eccentricityMax);
+              (eccentricityDegs <= maxEccentricity);
     
     % Only keep mRGC RF positions that are in our defined wedge
     xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
@@ -345,7 +405,7 @@ if false
     
     % Check what mRGC RF positions are in our defined wedge
     inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-              (eccentricityDegs <= eccentricityMax);
+              (eccentricityDegs <= maxEccentricity);
     
     % Only keep mRGC RF positions that are in our defined wedge
     xyDegsSelected = xyDegs(nonDuplicate & inWedge, :);
@@ -371,7 +431,7 @@ if false
     
     % Check what mRGC RF positions are in our defined wedge
     inWedge = (angleFromCenter <= halfWedgeWidthDeg) & ...
-              (eccentricityDegs <= eccentricityMax);
+              (eccentricityDegs <= maxEccentricity);
     
     % Only keep mRGC RF positions that are in our defined wedge
     xyDegsSelected = xyDegs(inWedge, :);
@@ -408,3 +468,163 @@ if false
     end
 
 end
+
+
+%% FUNCTIONS
+
+%% 
+function imageRGB = preprocessImageRGB(imageRGB, upsampleScale)
+
+arguments
+    imageRGB
+    upsampleScale (1,1) double {mustBeReal, mustBeFinite, mustBeGreaterThanOrEqual(upsampleScale, 1)} = 1
+end
+
+% Center-crop image to a square for rotation
+%   - (Solves issue with image rotation)
+[numRows, numCols, ~] = size(imageRGB);
+side = min(numRows, numCols);
+cropWindow = centerCropWindow2d([numRows, numCols], [side, side]);
+imageRGB = imcrop(imageRGB, cropWindow);
+
+% Upsample image
+%   - method: 'nearest', 'bilinear', 'bicubic'
+%       - 'nearest': "duplicates" pixels with exact same color
+%       - 'bilinear': "duplicates" pixels with blended colors
+if upsampleScale > 1
+    imageRGB = imresize(imageRGB, upsampleScale, 'nearest');
+end
+
+end
+
+%%
+function mRGCMosaicsInWedge = loadPrebakedMosaicsAndOptics(rgcMosaicNames, defaultMosaicSettings)
+mRGCMosaicsInWedge = cell(numel(rgcMosaicNames),2);
+
+for i = 1:numel(rgcMosaicNames)
+    % Load pre-baked mosaic
+    [mRGCMosaicPatch, OIPatch] = mRGCMosaic.loadPrebakedMosaic(...
+        defaultMosaicSettings.coneMosaicSpecies, ...
+        defaultMosaicSettings.opticsSubjectName, ...
+        rgcMosaicNames{i}, ...
+        defaultMosaicSettings.targetVisualSTFdescriptor, ...
+        'computeTheMosaicOptics', true, ...
+        'wavefrontSpatialSamples', 301);
+
+    % Noise-free responses
+    mRGCMosaicPatch.inputConeMosaic.noiseFlag = 'none';
+    mRGCMosaicPatch.noiseFlag = 'none';
+
+    % Store patch mosaic and corresponding optics in wedge variable
+    mRGCMosaicsInWedge(i, :) = {mRGCMosaicPatch, OIPatch};
+end
+
+end
+
+%%
+function numberOfWedges = computeNumberOfWedges(rgcMosaicNames, maxEccentricity, mosaicSettings)
+% Comments assume the outer patch (mosaic) is the Temporal14Degs patch
+
+% Get outer patch location and size
+mRGCMosaicParams = RGCMosaicConstructor.helper.utils.initializeRGCMosaicGenerationParameters( ...
+    mosaicSettings.coneMosaicSpecies, ...
+    mosaicSettings.opticsSubjectName, ...
+    rgcMosaicNames{end}, ...
+    mosaicSettings.targetVisualSTFdescriptor);
+eccentricityDegs = mRGCMosaicParams.rgcMosaicSurroundOptimization.mosaicEccDegs;  % [-14 0]
+patchSizeDegs = mRGCMosaicParams.rgcMosaicSurroundOptimization.mosaicSizeDegs;    % [  5 5]
+
+% Check if maxEccentricity falls within the outer patch
+maxOuterPatchEccentricity = abs(eccentricityDegs(1)) + patchSizeDegs(1) / 2;
+if ~(abs(maxEccentricity) < maxOuterPatchEccentricity)
+    maxEccentricity = maxOuterPatchEccentricity;
+end
+
+% Ensure that outerPatchHalfHeightDeg is half the height of the mosaic
+% height of the outermost patch.
+outerPatchHalfHeightDeg = patchSizeDegs(2) / 2;  % = 2.5
+
+% Calculate maximum number of whole wedges
+maxWedgeWidthDeg = 2 * asind(outerPatchHalfHeightDeg / maxEccentricity);
+unroundedWedgeCount = 360 / maxWedgeWidthDeg;   % About 18.7616 wedges before rounding up
+numberOfWedges = ceil(unroundedWedgeCount);     % 19
+
+end
+%%
+function rfPositionsInOriginalImageDegs = mapRFPositionsToOriginalImage( ...
+    mosaicPatches, mRGCMosaicResponses, rotationAnglesDeg)
+
+[numPatches, numRotations] = size(mRGCMosaicResponses);
+rfPositionsInOriginalImageDegs = cell(numPatches, numRotations);
+
+for rotationIdx = 1:numRotations
+    % Use the angle passed to imrotate to get geometric transformation.
+    imageRotation = rigidtform2d(rotationAnglesDeg(rotationIdx), [0 0]);
+
+    for patchIdx = 1:numPatches
+        % Map only patch-angle pairs with computed responses.
+        if isempty(mRGCMosaicResponses{patchIdx, rotationIdx})
+            continue
+        end
+
+        % Apply inverse geometric transformation to compute coordinates
+        % of RGCs respective to original image.
+        rfPositionsDegs = mosaicPatches{patchIdx}.rgcRFpositionsDegs;
+        rfPositionsInOriginalImageDegs{patchIdx, rotationIdx} = ...
+            transformPointsInverse(imageRotation, rfPositionsDegs);
+    end
+end
+
+end
+
+%%
+% numPatches = size(mRGCMosaicsInWedge, 1);
+% rotationAnglesDeg = (0:(numberOfWedges - 1)) * wedgeWidthDeg;
+% numRotations = numel(rotationAnglesDeg);
+% 
+% coneMosaicResponses = cell(numPatches, numRotations);
+% mRGCMosaicResponses = cell(numPatches, numRotations);
+% 
+% sweepTimer = tic;
+% for rotationIdx = 1:numRotations
+%     fprintf("Running rotation %d... -> Image rotated for %.3f degrees\n", rotationIdx, rotationAnglesDeg(rotationIdx))
+%     % Rotate image based on precomputed wedge width
+%     rotatedImage = imrotate(imageRGB, rotationAnglesDeg(rotationIdx), 'bilinear', 'crop');
+% 
+%     % The image changes at each angle, so the first patch needs a fresh scene.
+%     sceneWavelengthsNm = [];
+% 
+%     for patchIdx = 1:numPatches
+%         % Calculate response of full foveal patch from unrotated image once
+%         if patchIdx == 1 && rotationIdx > 1
+%             continue
+%         end
+%         fprintf("\tPatch %d...\n", patchIdx)
+% 
+%         [mRGCMosaicPatch, OIPatch] = mRGCMosaicsInWedge{patchIdx, :};   % Unpack patch mosaic and optics
+%         patchOpticsWavelengthsNm = oiGet(OIPatch, 'wave');              % Use wavelength samples of pre-loaded optics
+% 
+%         % Within this rotation, reuse the scene if its wavelength samples match.
+%         if ~isequal(patchOpticsWavelengthsNm, sceneWavelengthsNm)
+%             fprintf("\t\t(Re)computing stimulus scene for patch %d...\n", patchIdx)
+% 
+%             % Convert RGB image into an ISET scene, and apply FOV setting
+%             stimulusScenePatch = sceneFromFile(rotatedImage, 'rgb', [], displayCalibration, patchOpticsWavelengthsNm);
+%             stimulusScenePatch = sceneSet(stimulusScenePatch, 'fov', imageFOVinDegs);
+% 
+%             sceneWavelengthsNm = patchOpticsWavelengthsNm;
+%         end
+% 
+%         % Apply patch's optics and compute mosaic responses
+%         retinalImage = oiCompute(OIPatch, stimulusScenePatch);
+%         coneMosaicResponse = mRGCMosaicPatch.inputConeMosaic.compute( ...
+%             retinalImage, ...
+%             'opticalImagePositionDegs', mRGCMosaicPatch.eccentricityDegs);
+% 
+%         coneMosaicResponses{patchIdx, rotationIdx} = coneMosaicResponse;
+%         mRGCMosaicResponses{patchIdx, rotationIdx} = mRGCMosaicPatch.compute( ...
+%             coneMosaicResponse, defaultMosaicSettings.coneMosaicResponseTemporalSupportSeconds);
+%     end
+%     toc(sweepTimer)
+%     fprintf("\n")
+% end
