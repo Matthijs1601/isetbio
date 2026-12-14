@@ -7,15 +7,14 @@ showFigures = true;
 [scriptDir,~,~] = fileparts(which('retinalWedgeImageRotation.m'));
 imageFileDir = fullfile(scriptDir,'input','Picture1.jpg');
 fprintf('Loading input image... %s\n', imageFileDir)
-imageRGB = imread(imageFileDir);
+sourceImageRGB = imread(imageFileDir);
 
 clear scriptDir imageFileDir;
 
-if showFigures, figure; imshow(imageRGB); end
+if showFigures, figure; imshow(sourceImageRGB); end
 
-%%
 % preprocessImageRGB(imageRGB, upsampleScale)
-imageRGB = preprocessImageRGB(imageRGB, 4);
+imageRGB = preprocessImageRGB(sourceImageRGB, 2);
 
 if showFigures
     figure; imshow(imageRGB);
@@ -26,7 +25,8 @@ if showFigures
     %       - 'bilinear': straighter lines, "intermediate" colors
     % If upsampled first, lines also look straight with 'nearest'
     rotatedImage = imrotate(imageRGB, 360/19, 'nearest', 'crop');
-    figure; imshow(rotatedImage); 
+    figure; imshow(rotatedImage);
+    clear rotatedImage;
 end
 
 
@@ -43,12 +43,10 @@ defaultMosaicSettings.coneMosaicSpecies = 'human';
 defaultMosaicSettings.opticsSubjectName = 'JCNpaperDefaultSubject';
 defaultMosaicSettings.targetVisualSTFdescriptor = 'default';
 
-
 % ===== 0.4 Other default settings =====
 defaultMosaicSettings.coneMosaicResponseTemporalSupportSeconds = [0];
 
-
-%%
+%% Retina Simulation Settings
 % ===== Define image Field-of-View (FOV) =====
 imageFOVinDegs = 30.0;  % in degrees
 
@@ -64,6 +62,7 @@ rgcMosaicNames = {...
     };
 
 %% 1. Load mosaics and optics
+%   - 159.039459 seconds
 tic
 mRGCMosaicsInWedge = loadPrebakedMosaicsAndOptics(rgcMosaicNames, defaultMosaicSettings);
 toc
@@ -91,8 +90,13 @@ numRotations = numel(rotationAnglesDeg);
 
 coneMosaicResponses = cell(numPatches, numRotations);
 
-% Timings:
+% Timings normal (non-upsampled) image:
 %   - Elapsed time is 449.310493 seconds.
+%
+% Timings 4x-upsampled image (with new oiCompute method to avoid 'out of
+% memory' warnings):
+%   - Out of memory error with every bandsPerCall number in: 
+%       oiComputeInWavelengthBlocks(OIPatch, stimulusScenePatch, bandsPerCall)
 sweepTimer = tic;
 
 for rotationIdx = 1:numRotations
@@ -128,12 +132,15 @@ for rotationIdx = 1:numRotations
         fprintf("\t\tComputing stimulus scene for patch %d...\n", patchIdx)
 
         % Apply patch's optics and compute mosaic responses
-        retinalImage = oiCompute(OIPatch, stimulusScenePatch);
+        retinalImage = oiComputeInWavelengthBlocks(OIPatch, stimulusScenePatch, 4);
+
+        % retinalImage = oiCompute(OIPatch, stimulusScenePatch);
         coneMosaicResponse = mRGCMosaicPatch.inputConeMosaic.compute( ...
             retinalImage, ...
             'opticalImagePositionDegs', mRGCMosaicPatch.eccentricityDegs);
 
         coneMosaicResponses{patchIdx, rotationIdx} = coneMosaicResponse;
+        
         clear retinalImage;
     end
 end
@@ -575,6 +582,40 @@ for rotationIdx = 1:numRotations
     end
 end
 
+end
+
+%%
+function retinalImage = oiComputeInWavelengthBlocks(patchOptics, scene, bandsPerCall)
+fullSpectrum = sceneGet(scene, 'spectrum');
+wavelengthsNm = fullSpectrum.wave(:);
+numBands = numel(wavelengthsNm);
+blockSpectrum = fullSpectrum;
+
+for firstBand = 1:bandsPerCall:numBands
+    bandIndices = firstBand:min(firstBand + bandsPerCall - 1, numBands);
+    blockSpectrum.wave = wavelengthsNm(bandIndices);
+
+    % Take the already-calibrated photons for these wavelengths.
+    blockScene = sceneSet(scene, 'spectrum', blockSpectrum);
+    blockScene = sceneSet(blockScene, 'photons', ...
+        sceneGet(scene, 'photons', blockSpectrum.wave));
+
+    blockOI = oiCompute(patchOptics, blockScene);
+    blockPhotons = blockOI.data.photons;
+
+    if firstBand == 1
+        retinalImage = blockOI;
+        allPhotons = zeros(size(blockPhotons, 1), size(blockPhotons, 2), ...
+            numBands, 'like', blockPhotons);
+    end
+
+    allPhotons(:, :, bandIndices) = blockPhotons;
+    clear blockOI blockPhotons blockScene
+end
+
+% Restore the complete spectrum before the cone computation.
+retinalImage = oiSet(retinalImage, 'spectrum', fullSpectrum);
+retinalImage = oiSet(retinalImage, 'photons', allPhotons);
 end
 
 %%
