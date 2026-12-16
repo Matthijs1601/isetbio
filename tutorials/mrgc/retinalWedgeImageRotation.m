@@ -90,6 +90,50 @@ numRotations = numel(rotationAnglesDeg);
 
 coneMosaicResponses = cell(numPatches, numRotations);
 
+tic
+% Compute the foveal response once, using the unrotated image.
+[fovealMosaic, fovealOptics] = mRGCMosaicsInWedge{1, :};
+fovealCones = fovealMosaic.inputConeMosaic;
+
+% Start from the native image. One argument gives a square crop only.
+squareRGB = preprocessImageRGB(sourceImageRGB);
+fullSidePixels = size(squareRGB, 2);
+
+% Size the crop from the input cone mosaic and add 0.5° on each side.
+% Include the full cone mosaic and a trial margin for optical blur.
+marginDegs = 0.5;
+halfCropFOVDegs = max(abs(fovealCones.coneRFpositionsDegs), [], 'all') + marginDegs;
+
+% Convert the angular width to pixels and keep the crop exactly centered.
+cropFactor = tand(halfCropFOVDegs) / tand(imageFOVinDegs / 2);
+cropSidePixels = ceil(fullSidePixels * cropFactor);
+cropSidePixels = cropSidePixels + mod(fullSidePixels - cropSidePixels, 2);
+
+cropWindow = centerCropWindow2d([fullSidePixels, fullSidePixels], ...
+    [cropSidePixels, cropSidePixels]);
+fovealCropRGB = imcrop(squareRGB, cropWindow);
+
+% Use the crop's actual width before upsampling to calculate its FOV.
+cropFraction = size(fovealCropRGB, 2) / fullSidePixels;
+fovealFOVDegs = 2 * atand(cropFraction * tand(imageFOVinDegs / 2));
+
+% Upsample cropped image
+fovealRGB = imresize(fovealCropRGB, 8, 'nearest');
+
+
+fovealScene = sceneFromFile(fovealRGB, 'rgb', [], displayCalibration, oiGet(fovealOptics, 'wave'));
+fovealScene = sceneSet(fovealScene, 'fov', fovealFOVDegs);
+% fovealRetinalImage = oiComputeInWavelengthBlocks(fovealOptics, fovealScene, 4);
+fovealRetinalImage = oiCompute(fovealOptics, fovealScene);
+
+fovealPitchMicrons = 1e6 * oiGet(fovealRetinalImage, 'height spatial resolution');
+coneMosaicResponses{1, 1} = fovealCones.compute(fovealRetinalImage, ...
+    'opticalImagePositionDegs', [0 0]);
+
+clear fovealScene fovealRetinalImage
+toc
+%%
+
 % Timings normal (non-upsampled) image:
 %   - Elapsed time is 449.310493 seconds.
 %
@@ -108,7 +152,7 @@ for rotationIdx = 1:numRotations
     % The image changes at each angle, so the first patch needs a fresh scene.
     sceneWavelengthsNm = [];
 
-    for patchIdx = 1:numPatches
+    for patchIdx = 2:numPatches
         % Calculate response of full foveal patch from unrotated image once
         if patchIdx == 1 && rotationIdx > 1
             continue
